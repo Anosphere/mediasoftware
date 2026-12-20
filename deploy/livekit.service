@@ -1,0 +1,38 @@
+# livekit.service: how the system starts LiveKit on media1 and keeps it
+# running. Installed as /etc/systemd/system/livekit.service by
+# scripts/install-system-files.sh. It holds no secret.
+
+[Unit]
+Description=LiveKit: passes picture and sound on between the people in a video call
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# LiveKit runs as the user livekit, who owns its key file and nothing else.
+User=livekit
+ExecStart=/usr/local/bin/livekit-server --config /etc/livekit/livekit.yaml --key-file /etc/livekit/keys.yaml
+# A LiveKit that ends is started again five seconds later. It then has no
+# call of before: the people who were in one read "The call was lost".
+Restart=always
+RestartSec=5
+# Asked to end, LiveKit first waits for the people in its calls to leave.
+# After ten seconds the system ends it all the same.
+TimeoutStopSec=10
+# Every person in a call is several open connections.
+LimitNOFILE=65536
+# The system makes the folder /run/livekit anew at every start of this
+# unit, and LiveKit writes nothing into it. So the folder's time is the
+# time of LiveKit's last start: scripts/install-system-files.sh reads from
+# it whether a file of LiveKit's is newer than the LiveKit that runs.
+RuntimeDirectory=livekit
+# LiveKit writes no file. It sees the system's folders as read-only, sees no
+# home folder and no device, has a /tmp of its own, and can gain no right
+# that the user livekit has not.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

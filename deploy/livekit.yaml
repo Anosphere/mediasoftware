@@ -1,0 +1,52 @@
+# LiveKit's settings on the media server. LiveKit is the open-source program
+# that passes picture and sound on between the people in a video call. The
+# masterpod names a call to it by the call's id alone, and a wallet connects
+# to it with an access token that the masterpod signed.
+#
+# scripts/install-system-files.sh writes this file to
+# /etc/livekit/livekit.yaml, with the machine's own two public addresses in
+# the place of the two marks. It holds no secret: the API key and its secret
+# are in /etc/livekit/keys.yaml, which scripts/make-key.sh makes on the
+# machine and which is in no repository.
+
+# Where LiveKit takes the wallets' connections and the masterpod's requests:
+# on this machine alone. nginx stands in front of it, with the certificate.
+port: 7880
+bind_addresses:
+  - 127.0.0.1
+
+rtc:
+  # Picture and sound: over UDP on the ports 50000 to 60000, and over TCP on
+  # port 7881 for a network that lets no UDP out.
+  port_range_start: 50000
+  port_range_end: 60000
+  tcp_port: 7881
+  # The machine's two public addresses, which are on its own network card.
+  # LiveKit asks no outside server for them.
+  use_external_ip: false
+  node_ip: "@IPV4@,@IPV6@"
+
+# The relay. It takes a phone's picture and sound and hands them to LiveKit
+# when the phone cannot reach LiveKit directly. It has two doors. Over UDP
+# on port 3478, where it also tells a phone the phone's own public address,
+# so that no phone asks any other server for it. And over TLS on port 443
+# under the relay's own name: nginx ends the encryption there and hands the
+# connection on to port 5349, which the firewall keeps closed from outside.
+turn:
+  enabled: true
+  domain: media-relay.anocloud.com
+  udp_port: 3478
+  tls_port: 5349
+  external_tls: true
+
+room:
+  # LiveKit never makes a call by itself: the masterpod creates each one. An
+  # access token for a call that has ended opens nothing.
+  auto_create: false
+
+logging:
+  # Only refusals and faults are written. At the level info LiveKit writes a
+  # line for each person who joins a call, with the IP address of their
+  # phone beside the call's id and the anoPod's id.
+  level: warn
+  json: true
