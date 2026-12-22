@@ -13,11 +13,11 @@
 # after the certificate (README, "The media server").
 #
 # It starts LiveKit when LiveKit is not running and its key is there. It
-# never restarts a running LiveKit: a restart ends every call that is
-# running. Its last line says whether LiveKit's program, its settings, its
-# unit or its key are newer than the LiveKit that runs, at every run until
-# LiveKit was started again, and the operator restarts it (README, "Later,
-# on the server").
+# never restarts a running LiveKit: a restart ends every call and every
+# live stream that is running. Its last line says whether LiveKit's
+# program, its settings, its unit or its key are newer than the LiveKit
+# that runs, at every run until LiveKit was started again, and the operator
+# restarts it (README, "Later, on the server").
 set -eu
 
 PROGRAM=/usr/local/bin/livekit-server
@@ -138,7 +138,7 @@ elif systemctl is-active --quiet livekit; then
     if [ "$UNIT" -nt "$STARTED" ]; then waiting="${waiting:+$waiting, }its unit"; fi
     if [ "$LIVEKIT_ETC/keys.yaml" -nt "$STARTED" ]; then waiting="${waiting:+$waiting, }its key"; fi
     if [ -n "$waiting" ]; then
-      echo "LiveKit is running and was NOT restarted. Newer than the LiveKit that runs: $waiting. LiveKit takes them at its next start. A restart ends every call that is running: systemctl restart livekit"
+      echo "LiveKit is running and was NOT restarted. Newer than the LiveKit that runs: $waiting. LiveKit takes them at its next start. A restart ends every call and every live stream that is running: systemctl restart livekit"
     else
       echo "LiveKit is running, with its newest program, settings, unit and key."
     fi

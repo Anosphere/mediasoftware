@@ -1,7 +1,8 @@
 # mediasoftware
 
-The media server of the wallet's video calls: the files that put LiveKit
-on a server of its own, `media1`, and the lines that set that server up.
+The media server of the wallet's video calls and of the live streams of
+the sites: the files that put LiveKit on a server of its own, `media1`,
+and the lines that set that server up.
 
 A video call is one session of video chat in a chat of the wallet: from
 the moment a member of the chat starts it until the last person has left
@@ -13,6 +14,13 @@ them to a disk. Nothing in this repository is a program of ours that
 runs all the time: it holds LiveKit's settings, the settings of the web
 server in front of it, and six scripts.
 
+A live stream is one session in which the owner of a site sends the
+picture of their camera and the sound of their microphone to members who
+only watch, from the moment the owner starts it until it ends. To LiveKit
+a live stream is what a call is, a room: one person in it sends, and
+everybody else only receives. LiveKit writes nothing of a live stream to
+a disk either.
+
 Who talks to it:
 
 - **A wallet,** during a call. The masterpod decides who may join a call
@@ -22,11 +30,16 @@ Who talks to it:
   travel between the person's phone or computer and this server. They
   pass neither the wallet's servers nor the masterpod. A call of two
   people goes through this server too, so the two devices never learn
-  each other's IP address.
+  each other's IP address. In a live stream the streamer's token names
+  the streamer by the id of the site's anoPod, and a viewer's token names
+  the viewer by a made-up id that the masterpod made for that member in
+  that one live stream.
 - **The masterpod,** which creates each call here when it starts and asks
   which calls are still there: when a member joins one, and every 15
-  seconds while a call is running. LiveKit never sends a request to the
-  masterpod.
+  seconds while a call is running. It creates each live stream here in
+  the same way, asks every 15 seconds whether the live stream is still
+  there and whether its streamer is in it, and has LiveKit close it when
+  it ends. LiveKit never sends a request to the masterpod.
 
 What LiveKit can see, and what it cannot. It sees a call's id, the
 anoPod ids of the people in it, the IP address of each phone or
@@ -35,6 +48,15 @@ the bytes that it passes on. It never learns which chat a call belongs
 to. And it cannot see or hear a call: each wallet encrypts every piece
 of picture and sound before it sends it, with a key that it derives from
 the chat's own key, which only the wallets of the chat's members have.
+
+Of a live stream it sees the live stream's id, the id of the site's
+anoPod, a made-up id for each viewer and the IP address of each device,
+and it never learns which anoPods watch. The live stream of a personal
+site is encrypted as a call is, with a key that the wallets derive from a
+secret of that site, so LiveKit cannot see or hear it. The live stream of
+a business's site is not encrypted in that way, because every member may
+watch it: LiveKit has its picture and sound as they are while it passes
+them on.
 
 Why it stands alone. It is the one machine of ours on which a program
 takes packets from members' phones over UDP, the internet's way of
@@ -50,7 +72,11 @@ values in its settings file. With the secret the masterpod signs its
 requests to LiveKit and every access token, and LiveKit takes nothing
 that is not signed with it. Whoever has the secret can join any call,
 see who is in each call and end a call. They still see and hear nothing
-of a call, unless they were once a member of that chat.
+of a call, unless they were once a member of that chat. With the secret
+they can also watch any business's live stream, which every member can,
+send a picture of their own into one under the site's id, and end any
+live stream. Of a personal site's live stream they see and hear nothing,
+unless they hold that site's secret.
 
 ## What is in it
 
@@ -69,7 +95,7 @@ scripts/
   install-system-files.sh  puts the files of deploy/ in place and starts or reloads what reads them
   install-livekit.sh       fetches LiveKit's program at the version it names and holds it against its SHA-256
   make-key.sh              makes LiveKit's API key on the machine; shows its name, never its secret
-  calls.py                 the operator's look at the calls, the end of one, and what the machine carries
+  calls.py                 the operator's look at the calls and the live streams, the end of one, and what the machine carries
   load-test.sh             the load test, run on a rented server: simulated people in three calls and in three rooms of one sender with viewers
 ```
 
@@ -88,14 +114,18 @@ comment at its top.
 | `rtc.use_external_ip`, `rtc.node_ip` | off; the machine's own IPv4 and IPv6 address | The two addresses that LiveKit hands the phones. The install script fills them in from the machine's network card, so LiveKit asks no outside server for them. |
 | `turn.udp_port` | 3478 | The relay over UDP. It takes a phone's picture and sound and hands them to LiveKit when the phone cannot reach LiveKit directly. Here a phone also learns its own public address, so no phone asks any other server for it. |
 | `turn.domain`, `turn.tls_port`, `turn.external_tls` | `media-relay.anocloud.com`, 5349 | The relay over port 443, for a network that lets out nothing but ordinary HTTPS. The web server ends the encryption under the relay's own name and hands the connection on to port 5349. |
-| `room.auto_create` | off | LiveKit never makes a call by itself: the masterpod creates each one. An access token for a call that has ended opens nothing. |
+| `room.auto_create` | off | LiveKit never makes a call or a live stream by itself: the masterpod creates each one. An access token for one that has ended opens nothing. |
 | `logging.level` | `warn` | Only refusals and faults are written. At the level `info` LiveKit writes a line for each person who joins a call, with the IP address of their phone beside the call's id and the anoPod's id. |
 
 LiveKit closes a call 20 seconds after the last person has left it, and
 an empty call that nobody joins after the 60 seconds that the masterpod
 names when it creates the call. How many people a call takes is the
 masterpod's setting `CALL_MAX_PEOPLE`, which it hands LiveKit with each
-call.
+call. For a live stream the masterpod names 300 seconds for both waits
+when it creates it, so that LiveKit keeps a live stream for the two
+minutes in which the masterpod waits for a streamer who dropped out. How
+many people a live stream takes at LiveKit is the masterpod's setting
+`LIVE_MAX_VIEWERS` and 50 more.
 
 ## The media server
 
@@ -339,7 +369,7 @@ Step 13. **On media1.** The install script's third pass: nginx's whole
 settings. The script says `LiveKit 1.14.1 is installed already.`, the
 line that begins `Installed:` with `nginx (the whole file)` in it, and
 `LiveKit is running, with its newest program, settings, unit and key.`
-Then, asked on the server itself: `OK`; `LiveKit has no call.`; `active
+Then, asked on the server itself: `OK`; `LiveKit has no call and no live stream.`; `active
 active`; and `System clock synchronized: yes`. LiveKit takes an access
 token for about a minute past its time, so a machine whose clock is off
 by more refuses every member.
@@ -412,10 +442,12 @@ curl -fsSL -o /root/load-test.sh https://raw.githubusercontent.com/Anosphere/med
 
 Line 3, on `media1`, a minute after line 2 was started. For two minutes
 it prints a line every five seconds: the megabits a second out of the
-machine and into it, how much of its processor is in use, and the calls
-and people that LiveKit counts. With calls of 20 these are 6 and 348
-while the test runs: 40 for each call and 76 for each of the three other
-rooms. With calls of 50 they are 6 and 528.
+machine and into it, how much of its processor is in use, and the calls,
+live streams and people that LiveKit counts. The test's rooms carry no
+mark of a live stream, so all six count as calls: with calls of 20 the
+line reads 6 calls, 0 live streams and 348 people while the test runs, 40
+for each call and 76 for each of the three other rooms. With calls of 50
+it reads 6, 0 and 528.
 
 ```text
 python3 /opt/media/mediasoftware/scripts/calls.py load 24
@@ -450,28 +482,33 @@ line of step 7 opens.
 
 What the machine carries at this moment. For a minute it prints a line
 every five seconds: the megabits a second out of the machine and into it,
-how much of its processor is in use, and the calls and people that
-LiveKit counts. The connection carries 1,000 megabits a second.
+how much of its processor is in use, and the calls, live streams and
+people that LiveKit counts. The connection carries 1,000 megabits a
+second.
 
 ```text
 python3 /opt/media/mediasoftware/scripts/calls.py load
 ```
 
-The calls that LiveKit has, the oldest first: each call's id, when it
-started, and how many people are in it. LiveKit does not know which chat
-a call belongs to.
+The calls and the live streams that LiveKit has, the oldest first: for
+each what it is, its id, when it started, and how many people are in it,
+the streamer of a live stream among them. LiveKit does not know which
+chat a call belongs to.
 
 ```text
 python3 /opt/media/mediasoftware/scripts/calls.py list
 ```
 
-Ending a call for everybody in it, by the id that the list shows. Each
-person's wallet says "The call has ended", and within about 20 seconds
-the chat stops showing the call. Any member of the chat can start a new
-one.
+Ending a call or a live stream for everybody in it, by the id that the
+list shows. For a call, each person's wallet says "The call has ended",
+and within about 20 seconds the chat stops showing the call. Any member
+of the chat can start a new one. For a live stream, the live picture
+stops on every viewer's screen, the streamer's wallet says that the live
+stream has ended, and within about 15 seconds the masterpod has written
+its end. The site can go live again.
 
 ```text
-python3 /opt/media/mediasoftware/scripts/calls.py end <the call's id>
+python3 /opt/media/mediasoftware/scripts/calls.py end <the id>
 ```
 
 Updating. The line pulls and runs the install script. The script never
@@ -483,19 +520,23 @@ that runs, and it says so at every run until LiveKit was started again.
 cd /opt/media/mediasoftware && git pull --ff-only && sh scripts/install-system-files.sh
 ```
 
-Restarting LiveKit. **It ends every call that is running:** each person
-in one reads "The call was lost". So look at the list first. Asked to
-end, LiveKit first waits for the people in its calls to leave, and the
-system ends it after ten seconds all the same. Prints `active`. A
-restart of the whole machine, for example after Ubuntu's own updates,
-ends every call in the same way.
+Restarting LiveKit. **It ends every call and every live stream that is
+running:** each person in a call reads "The call was lost", a streamer
+reads "The live stream was lost.", and each viewer's post says that the
+live stream cannot be shown and then, once the masterpod has written its
+end, that it has ended. So look at the list first. Asked to end, LiveKit
+first waits for the people in its rooms to leave, and the system ends it
+after ten seconds all the same. Prints `active`. A restart of the whole
+machine, for example after Ubuntu's own updates, ends every call and
+every live stream in the same way.
 
 ```text
 systemctl restart livekit && sleep 3 && systemctl is-active livekit
 ```
 
 LiveKit's log of today. With the level `warn` it holds refusals and
-faults, each with a call's id and, for some, an anoPod's id. An empty
+faults, each with the id of a call or of a live stream and, for some, an
+anoPod's id or a viewer's made-up id. An empty
 answer means that there were none. A day on which LiveKit was started
 can have a line of LiveKit's about the machine itself, for example about
 the system's buffer for UDP packets: such a line is brought to whoever
@@ -513,8 +554,8 @@ values in the place of the old ones in their settings files, and a
 restart. The line below writes the new key's file and changes nothing
 that runs: LiveKit goes on taking the old key until it is started again,
 by the line "Restarting LiveKit" or by itself after a fault or a restart
-of the machine. From that start on no call can begin until the three
-masterpods have the new values.
+of the machine. From that start on no call and no live stream can begin
+until the three masterpods have the new values.
 
 ```text
 cd /opt/media/mediasoftware && sh scripts/make-key.sh new
